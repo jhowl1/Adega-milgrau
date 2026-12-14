@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Carbura Bar — TV</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+  body { background: #09090b; color: #fafafa; overflow: hidden; cursor: none; }
+  #palco { position: fixed; inset: 0; }
+  .slide { position: absolute; inset: 0; padding: 4vh 5vw; opacity: 0; transition: opacity 0.9s ease; display: flex; flex-direction: column; background-size: cover; background-position: center; }
+  .slide::before { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, rgba(9,9,11,0.94) 30%, rgba(9,9,11,0.55) 70%, rgba(9,9,11,0.35)); }
+  .slide > * { position: relative; z-index: 1; }
+  .slide.ativo { opacity: 1; animation: zoomSuave 10s ease forwards; }
+  @keyframes zoomSuave { from { background-size: 108%; } to { background-size: 100%; } }
+  .fundo-cocktails { background-image: url('tv-img/cocktails.jpg'); }
+  .fundo-cerveja { background-image: url('tv-img/cerveja.jpg'); }
+  .fundo-whisky { background-image: url('tv-img/whisky.jpg'); }
+  .marca { color: #f59e0b; font-size: 3.2vh; font-weight: 800; letter-spacing: 0.04em; }
+  h1 { text-shadow: 0 6px 30px rgba(0,0,0,0.8); font-size: 9vh; line-height: 1.05; margin: auto 0; }
+  h1 .destaque { color: #f59e0b; }
+  h2 { text-shadow: 0 4px 22px rgba(0,0,0,0.85); font-size: 5.5vh; margin: 1.5vh 0 3vh; }
+  h2 .destaque { color: #f59e0b; }
+  .sub { color: #a1a1aa; font-size: 3vh; }
+  .grade { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.2vh 2vw; flex: 1; align-content: start; }
+  .card { background: linear-gradient(150deg, rgba(245,158,11,0.22), rgba(24,24,27,0.88) 55%); border: 1px solid rgba(245,158,11,0.45); border-radius: 22px; padding: 2.4vh 1.6vw; box-shadow: 0 18px 40px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.12); backdrop-filter: blur(4px); }
+  .card .nome { font-size: 3vh; font-weight: 700; line-height: 1.2; min-height: 7.2vh; }
+  .card .cat { color: #a1a1aa; font-size: 2vh; margin-top: 0.6vh; text-transform: uppercase; letter-spacing: 0.08em; }
+  .card .preco { display: inline-block; background: linear-gradient(90deg, #f59e0b, #fbbf24); color: #000; font-size: 4.2vh; font-weight: 900; margin-top: 1.4vh; padding: 0.4vh 1.2vw; border-radius: 999px; box-shadow: 0 8px 24px rgba(245,158,11,0.45); }
+  .lista { display: grid; grid-template-columns: 1fr 1fr; gap: 1.4vh 4vw; flex: 1; align-content: start; }
+  .item { display: flex; justify-content: space-between; align-items: center; gap: 2vw; background: rgba(24,24,27,0.78); border: 1px solid rgba(245,158,11,0.28); border-radius: 16px; padding: 1.2vh 1.2vw; box-shadow: 0 10px 26px rgba(0,0,0,0.45); backdrop-filter: blur(4px); }
+  .item .nome { font-size: 2.9vh; font-weight: 600; }
+  .item .preco { background: linear-gradient(90deg, #f59e0b, #fbbf24); color: #000; font-size: 3vh; font-weight: 900; white-space: nowrap; padding: 0.3vh 1vw; border-radius: 999px; }
+  .aviso { margin: auto 0; text-align: center; }
+  .aviso .icone { font-size: 12vh; }
+  .aviso h1 { margin: 2vh 0; font-size: 7.5vh; }
+  #progresso { position: fixed; left: 0; bottom: 0; height: 0.7vh; background: #f59e0b; width: 0; }
+  #tela-cheia { position: fixed; right: 2vw; bottom: 3vh; background: #f59e0b; color: #000; border: none; border-radius: 12px; padding: 14px 22px; font-size: 18px; font-weight: 700; cursor: pointer; }
+  body.rodando #tela-cheia { display: none; }
+</style>
+</head>
+<body>
+<div id="palco"></div>
+<div id="progresso"></div>
+<button id="tela-cheia" onclick="entrarTelaCheia()">▶ Tela cheia</button>
+
+<script>
+const URL_API = "https://script.google.com/macros/s/AKfycbxTq5VkmP1FcW2XgtFcUssQ163mJbb13CmNT5HZf2WZmlETvT3IqNFgCgH-wifLHrRR/exec";
+const SEGUNDOS_POR_SLIDE = 9;
+
+let slides = [];
+let atual = 0;
+let temporizador = null;
+
+function moeda(v) {
+  return Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+}
+function escapar(t) {
+  return String(t || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+function normalizar(t) {
+  return String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+}
+
+function slideCapa() {
+  return `<div class="slide fundo-cocktails">
+    <div class="marca">🍸 CARBURA BAR</div>
+    <h1>Bem-vindo ao<br><span class="destaque">Carbura Bar</span></h1>
+    <div class="sub">Combos, doses, cerveja gelada e muito mais. Peça no balcão!</div>
+  </div>`;
+}
+
+function slidePromocoes(produtos) {
+  const vistos = {};
+  const promos = produtos
+    .filter(p => ['combos', 'doses'].includes(normalizar(p.categoria)) && Number(p.preco) > 0)
+    .filter(p => {
+      const chave = normalizar(p.nome).replace(/[^a-z0-9]+/g, ' ').trim();
+      if (vistos[chave]) return false;
+      vistos[chave] = true;
+      return true;
+    })
+    .sort((a, b) => Number(a.preco) - Number(b.preco))
+    .slice(0, 9);
+  if (!promos.length) return '';
+  return `<div class="slide fundo-cocktails">
+    <div class="marca">🍸 CARBURA BAR</div>
+    <h2>🔥 Combos e doses <span class="destaque">em destaque</span></h2>
+    <div class="grade">
+      ${promos.map(p => `<div class="card">
+        <div class="nome">${escapar(p.nome)}</div>
+        <div class="cat">${escapar(p.categoria)}</div>
+        <div class="preco">${moeda(p.preco)}</div>
+      </div>`).join('')}
+    </div>
+  </div>`;
+}
+
+function fundoDaCategoria(categoria) {
+  const c = normalizar(categoria);
+  if (c.includes('cerveja')) return 'fundo-cerveja';
+  if (c.includes('whisky') || c.includes('destilado')) return 'fundo-whisky';
+  return 'fundo-cocktails';
+}
+
+function slideCardapio(produtos, categoria, icone) {
+  const itens = produtos
+    .filter(p => normalizar(p.categoria) === normalizar(categoria) && Number(p.preco) > 0 && Number(p.estoque) > 0)
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+    .slice(0, 14);
+  if (itens.length < 3) return '';
+  return `<div class="slide ${fundoDaCategoria(categoria)}">
+    <div class="marca">🍸 CARBURA BAR</div>
+    <h2>${icone} ${escapar(categoria)}</h2>
+    <div class="lista">
+      ${itens.map(p => `<div class="item">
+        <span class="nome">${escapar(p.nome)}</span>
+        <span class="preco">${moeda(p.preco)}</span>
+      </div>`).join('')}
+    </div>
+  </div>`;
+}
+
+function slideAviso(icone, titulo, texto) {
+  return `<div class="slide fundo-whisky">
+    <div class="marca">🍸 CARBURA BAR</div>
+    <div class="aviso">
+      <div class="icone">${icone}</div>
+      <h1>${titulo}</h1>
+      <div class="sub">${texto}</div>
+    </div>
+  </div>`;
+}
+
+async function montarSlides() {
+  let produtos = [];
+  try {
+    const r = await fetch(URL_API + '?acao=listar');
+    const d = await r.json();
+    produtos = (d.produtos || []).filter(p => normalizar(p.status) !== 'inativo');
+  } catch (e) { /* mantém slides de aviso */ }
+
+  const novos = [
+    slideCapa(),
+    slidePromocoes(produtos),
+    slideCardapio(produtos, 'Cervejas', '🍺'),
+    slideAviso('📱', 'Aceitamos <span class="destaque">Pix e cartão</span>', 'Pague do jeito que for melhor para você.'),
+    slideCardapio(produtos, 'Destilados', '🥃'),
+    slideCardapio(produtos, 'Whisky', '🥃'),
+    slideAviso('💵', 'Precisa de <span class="destaque">dinheiro vivo?</span>', 'Fazemos troca: você paga no Pix ou cartão e recebe em dinheiro. Pergunte no balcão!'),
+    slideCardapio(produtos, 'Energético', '⚡'),
+    slideCardapio(produtos, 'Sem Álcool', '🥤'),
+    slideAviso('🛵', 'Delivery <span class="destaque">em breve!</span>', 'Em breve você pede do sofá e a gente leva até você.'),
+  ].filter(Boolean);
+
+  if (novos.length) {
+    slides = novos;
+    document.getElementById('palco').innerHTML = slides.join('');
+    mostrar(Math.min(atual, slides.length - 1));
+  }
+}
+
+function mostrar(i) {
+  atual = i;
+  document.querySelectorAll('.slide').forEach((el, idx) => el.classList.toggle('ativo', idx === atual));
+  const barra = document.getElementById('progresso');
+  barra.style.transition = 'none';
+  barra.style.width = '0';
+  requestAnimationFrame(() => {
+    barra.style.transition = 'width ' + SEGUNDOS_POR_SLIDE + 's linear';
+    barra.style.width = '100%';
+  });
+  clearTimeout(temporizador);
+  temporizador = setTimeout(() => mostrar((atual + 1) % slides.length), SEGUNDOS_POR_SLIDE * 1000);
+}
+
+function entrarTelaCheia() {
+  document.body.classList.add('rodando');
+  const el = document.documentElement;
+  if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+}
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'ArrowRight') mostrar((atual + 1) % slides.length);
+  if (e.key === 'ArrowLeft') mostrar((atual - 1 + slides.length) % slides.length);
+});
+document.addEventListener('click', e => {
+  if (e.target.id !== 'tela-cheia') mostrar((atual + 1) % slides.length);
+});
+
+montarSlides();
+setInterval(montarSlides, 5 * 60 * 1000);
+</script>
+</body>
+</html>
