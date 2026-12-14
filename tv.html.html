@@ -8,7 +8,7 @@
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, Helvetica, sans-serif; }
   html, body { height: 100%; }
   body { background: #09090b; color: #fafafa; overflow: hidden; }
-  #palco { position: fixed; top: 0; left: 0; right: 0; bottom: 0; }
+  #palco { position: fixed; top: 0; left: 0; width: 1920px; height: 1080px; transform-origin: 0 0; -webkit-transform-origin: 0 0; }
   .slide { position: absolute; top: 0; left: 0; right: 0; bottom: 0; padding: 36px 48px; opacity: 0; display: none; background-size: cover; background-position: center; }
   .slide.ativo { opacity: 1; display: block; }
   .fundo-cocktails { background-image: url('tv-img/cocktails.jpg'); }
@@ -212,6 +212,24 @@ document.onclick = function (e) {
   var alvo = e.target || e.srcElement;
   if (alvo && alvo.id !== 'tela-cheia') mostrar((atual + 1) % slides.length);
 };
+function ajustarEscala() {
+  var largura = window.innerWidth || document.documentElement.clientWidth || 1920;
+  var altura = window.innerHeight || document.documentElement.clientHeight || 1080;
+  var escala = Math.min(largura / 1920, altura / 1080);
+  var palco = document.getElementById('palco');
+  if ('transform' in palco.style || 'webkitTransform' in palco.style) {
+    palco.style.transform = 'scale(' + escala + ')';
+    palco.style.webkitTransform = 'scale(' + escala + ')';
+    palco.style.left = Math.max(0, (largura - 1920 * escala) / 2) + 'px';
+    palco.style.top = Math.max(0, (altura - 1080 * escala) / 2) + 'px';
+  } else {
+    palco.style.zoom = escala;
+    palco.style.left = '0px';
+    palco.style.top = '0px';
+  }
+}
+window.onresize = ajustarEscala;
+ajustarEscala();
 montarComProdutos([]);
 montarSlides();
 setInterval(montarSlides, 5 * 60 * 1000);
