@@ -3745,13 +3745,22 @@
 
             if(atual && [...sel.options].some(o=>o.value===atual)) sel.value=atual;
 
+            const hoje=dataHojeLocalISO();
+            const di=document.getElementById('auditoria-data-inicial');
+            const df=document.getElementById('auditoria-data-final');
+            if(di && !di.value) di.value=hoje;
+            if(df && !df.value) df.value=hoje;
+
             carregarAuditoriaVendas();
 
         }
 
         function limparAuditoriaVendas(){
 
-            ['auditoria-produto','auditoria-data-inicial','auditoria-data-final'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
+            const eProd=document.getElementById('auditoria-produto'); if(eProd)eProd.value='';
+            const hoje=dataHojeLocalISO();
+            const di=document.getElementById('auditoria-data-inicial'); if(di)di.value=hoje;
+            const df=document.getElementById('auditoria-data-final'); if(df)df.value=hoje;
 
             const s=document.getElementById('auditoria-funcionario'); if(s)s.value='';
 
