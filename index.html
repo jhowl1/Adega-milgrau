@@ -3274,7 +3274,7 @@
 
     <script>
 
-        const URL_API = "https://script.google.com/macros/s/AKfycbwCqncBVBXQLxkU96v6IZbNK1_G3P8ta5-S17L4QH6_WTT_VIoIc1Zmrsk6EXzYHX1O/exec";
+        const URL_API = "https://script.google.com/macros/s/AKfycbzqUQy3ydktDFAJ8YJBxOLTfXmEotZrC1AcUmZhMi4lCQMxFxJO1-oB1IKQM4DuDWJ6/exec";
 
  
 
@@ -3299,6 +3299,14 @@
         let comboSelecaoGelo = {};
 
         let comboSelecaoCerveja = {};
+
+        let vendaEmAndamento = false;
+        let trocaEmAndamento = false;
+        let reposicaoEmAndamento = false;
+        let chaveTrocaPendente = '';
+        let assinaturaTrocaPendente = '';
+        let chaveReposicaoPendente = '';
+        let assinaturaReposicaoPendente = '';
 
  
 
@@ -3362,20 +3370,40 @@
 
  
 
+        function gerarChaveIdempotencia(prefixo) {
+            const aleatorio = (window.crypto && crypto.randomUUID)
+                ? crypto.randomUUID().replace(/-/g, '')
+                : String(Date.now()) + Math.random().toString(16).slice(2);
+            return prefixo + '-' + aleatorio.slice(0, 24).toUpperCase();
+        }
+
+        function dataHojeLocalISO() {
+            const agora = new Date();
+            const p = n => String(n).padStart(2, '0');
+            return agora.getFullYear() + '-' + p(agora.getMonth() + 1) + '-' + p(agora.getDate());
+        }
+
         async function apiPost(obj) {
-
-            const res = await fetch(URL_API, {
-
-                method:'POST',
-
-                headers:{'Content-Type':'text/plain;charset=utf-8'},
-
-                body:JSON.stringify(obj)
-
-            });
-
-            return lerRespostaAPI(res);
-
+            const corpo = Object.assign({}, obj);
+            if(usuarioAtual && usuarioAtual.token && !corpo.token) corpo.token = usuarioAtual.token;
+            const controle = new AbortController();
+            const temporizador = setTimeout(() => controle.abort(), 45000);
+            try {
+                const res = await fetch(URL_API, {
+                    method:'POST',
+                    headers:{'Content-Type':'text/plain;charset=utf-8'},
+                    body:JSON.stringify(corpo),
+                    signal:controle.signal
+                });
+                return await lerRespostaAPI(res);
+            } catch(err) {
+                if(err && err.name === 'AbortError') {
+                    throw new Error('A conexão demorou demais e a confirmação não voltou. Não monte a operação de novo: tente finalizar novamente com o mesmo carrinho, pois o identificador evita duplicar.');
+                }
+                throw err;
+            } finally {
+                clearTimeout(temporizador);
+            }
         }
 
  
@@ -3519,6 +3547,8 @@
                 const r = await apiPost({acao:'autenticarUsuario', nome:nome, pin:pin});
 
                 usuarioAtual = r.usuario;
+                usuarioAtual.token = r.token || '';
+                usuarioAtual.expiraEm = r.expiraEm || 0;
 
                 salvarSessao();
 
@@ -3568,16 +3598,15 @@
 
  
 
-        function sairSistema() {
-
+        async function sairSistema() {
             if(!confirm("Sair do sistema neste computador?")) return;
-
+            try { await apiPost({acao:'logout'}); } catch(e) {}
             usuarioAtual = null;
-
+            carrinho = [];
             localStorage.removeItem('carbura_sessao');
-
+            localStorage.removeItem('carbura_carrinho');
+            localStorage.removeItem('carbura_venda_pendente');
             mostrarLogin();
-
         }
 
  
@@ -3591,15 +3620,14 @@
  
 
         function recuperarSessao() {
-
             try {
-
                 const s = JSON.parse(localStorage.getItem('carbura_sessao') || 'null');
-
-                if(s && s.usuario) usuarioAtual = s.usuario;
-
-            } catch(e) {}
-
+                if(s && s.usuario && s.usuario.token && Number(s.usuario.expiraEm || 0) > Date.now()) {
+                    usuarioAtual = s.usuario;
+                } else {
+                    localStorage.removeItem('carbura_sessao');
+                }
+            } catch(e) { localStorage.removeItem('carbura_sessao'); }
         }
 
  
@@ -3978,7 +4006,8 @@
 
  
 
-                if(estoque > 0) card.onclick = () => selecionarProdutoVenda(p);
+                const ehComboOuDose = normalizarTexto(p.categoria).includes('combo') || normalizarTexto(p.categoria).includes('dose');
+                if(estoque > 0 || ehComboOuDose) card.onclick = () => selecionarProdutoVenda(p);
 
                 grid.appendChild(card);
 
@@ -4452,13 +4481,11 @@
 
         function selecionarProdutoVenda(p) {
 
-            if(Number(p.estoque || 0) <= 0) return alert("Produto esgotado.");
+            const cat = normalizarTexto(p.categoria);
 
- 
+            if(Number(p.estoque || 0) <= 0 && !cat.includes('combo') && !cat.includes('dose')) return alert("Produto esgotado.");
 
             produtoSelecionadoAtual = p;
-
-            const cat = normalizarTexto(p.categoria);
 
  
 
@@ -4882,6 +4909,8 @@
 
  
 
+            if(extras.length === 0) return alert("Selecione pelo menos um item do combo (cerveja, energético ou gelo).");
+
             carrinho.push({
 
                 id:comboProdutoAtual.id,
@@ -5210,6 +5239,9 @@ const formaPagamento = document.getElementById('pagamento').value;
 
  
 
+            if(vendaEmAndamento) return;
+            vendaEmAndamento = true;
+
             const itensParaEnviar = [];
 
             carrinho.forEach(item => {
@@ -5264,6 +5296,18 @@ const formaPagamento = document.getElementById('pagamento').value;
 
  
 
+            const assinaturaVenda = JSON.stringify({operador:usuarioAtual.nome, pagamento:formaPagamento, itens:itensParaEnviar});
+            let idVenda = '';
+            try {
+                const pendente = JSON.parse(localStorage.getItem('carbura_venda_pendente') || 'null');
+                if(pendente && pendente.assinatura === assinaturaVenda && pendente.idVenda) {
+                    idVenda = pendente.idVenda;
+                } else {
+                    idVenda = gerarChaveIdempotencia('VENDA');
+                    localStorage.setItem('carbura_venda_pendente', JSON.stringify({idVenda:idVenda, assinatura:assinaturaVenda}));
+                }
+            } catch(e) { idVenda = gerarChaveIdempotencia('VENDA'); }
+
             mostrarLoading(true);
 
             try {
@@ -5272,6 +5316,8 @@ const formaPagamento = document.getElementById('pagamento').value;
 
                     acao:'registrarVenda',
 
+                    idVenda:idVenda,
+
                     operador:usuarioAtual.nome,
 
                     pagamento:formaPagamento,
@@ -5279,6 +5325,8 @@ const formaPagamento = document.getElementById('pagamento').value;
                     itens:itensParaEnviar
 
                 });
+
+                localStorage.removeItem('carbura_venda_pendente');
 
  
 
@@ -5302,6 +5350,7 @@ const formaPagamento = document.getElementById('pagamento').value;
 
             } finally {
 
+                vendaEmAndamento = false;
                 mostrarLoading(false);
 
             }
@@ -5399,8 +5448,14 @@ document.getElementById('troca-forma').value = 'Pix';
  
 
             if(!ok) return;
+            if(trocaEmAndamento) return;
+            trocaEmAndamento = true;
 
- 
+            const assinaturaTroca = JSON.stringify({operador:usuarioAtual.nome, forma:forma, valorEntregue:valorEntregue, taxa:taxa});
+            if(!chaveTrocaPendente || assinaturaTrocaPendente !== assinaturaTroca) {
+                chaveTrocaPendente = gerarChaveIdempotencia('TROCA');
+                assinaturaTrocaPendente = assinaturaTroca;
+            }
 
             mostrarLoading(true);
 
@@ -5409,6 +5464,8 @@ document.getElementById('troca-forma').value = 'Pix';
                 const r = await apiPost({
 
                     acao:'registrarTroca',
+
+                    idTroca:chaveTrocaPendente,
 
                     operador:usuarioAtual.nome,
 
@@ -5422,6 +5479,8 @@ document.getElementById('troca-forma').value = 'Pix';
 
  
 
+                chaveTrocaPendente = '';
+                assinaturaTrocaPendente = '';
                 fecharModalTrocaDinheiro();
 
                 alert(r.mensagem || "Troca registrada com sucesso!");
@@ -5438,6 +5497,7 @@ document.getElementById('troca-forma').value = 'Pix';
 
             } finally {
 
+                trocaEmAndamento = false;
                 mostrarLoading(false);
 
             }
@@ -5454,7 +5514,7 @@ document.getElementById('troca-forma').value = 'Pix';
 
             try {
 
-                const d = await apiGet('resumoHoje');
+                const d = await apiPost({acao:'resumoHoje'});
 
                 const v = d.vendasHoje || {};
 
@@ -5464,7 +5524,7 @@ document.getElementById('troca-forma').value = 'Pix';
 
                 document.getElementById('dash-dinheiro').innerText = formatarMoeda(v.dinheiro);
 
-                document.getElementById('dash-cartoes').innerText = formatarMoeda(Number(v.cartao || 0) + Number(v.diversos || 0));
+                document.getElementById('dash-cartoes').innerText = formatarMoeda(Number(v.cartao || 0));
 
                 const t = d.trocasHoje || {};
 
@@ -5514,7 +5574,7 @@ document.getElementById('troca-forma').value = 'Pix';
 
                 mostrarLoading(true);
 
-                const r=await apiGet('auditoriaVendas',{
+                const r=await apiPost({acao:'auditoriaVendas',
 
                     operador:document.getElementById('auditoria-funcionario')?.value||'',
 
@@ -5562,7 +5622,7 @@ document.getElementById('troca-forma').value = 'Pix';
 
             if(!ehAdmin()) return;
 
-            const hoje = new Date().toISOString().slice(0,10);
+            const hoje = dataHojeLocalISO();
 
             const di = document.getElementById('dashboard-auditoria-data-inicial');
 
@@ -5574,7 +5634,7 @@ document.getElementById('troca-forma').value = 'Pix';
 
             try {
 
-                const d = await apiGet('auditoriaVendas', {dataInicial: di ? di.value : hoje, dataFinal: df ? df.value : hoje, operador: (document.getElementById('dashboard-auditoria-operador') || {}).value || ''});
+                const d = await apiPost({acao:'auditoriaVendas', dataInicial: di ? di.value : hoje, dataFinal: df ? df.value : hoje, operador: (document.getElementById('dashboard-auditoria-operador') || {}).value || ''});
 
                 const lista = d.vendas || [];
 
@@ -5582,7 +5642,7 @@ document.getElementById('troca-forma').value = 'Pix';
 
                 const box = document.getElementById('dashboard-auditoria-lista');
 
-                if(resumo) resumo.innerText = lista.length + ' lanÃ§amento(s) â Total: ' + formatarMoeda(d.total || 0);
+                if(resumo) resumo.innerText = lista.length + ' lanÃ§amento(s) â Total: ' + formatarMoeda(d.totalValor ?? d.total ?? 0);
 
                 if(!box) return;
 
@@ -5636,11 +5696,7 @@ document.getElementById('troca-forma').value = 'Pix';
 
             try {
 
-                const d = await apiGet('resumoOperador', {
-
-                    operador:usuarioAtual.nome,
-
-                });
+                const d = await apiPost({acao:'resumoOperador', operador:usuarioAtual.nome});
 
                 const r = d.resumo || {};
 
@@ -5995,8 +6051,14 @@ document.getElementById('troca-forma').value = 'Pix';
                 : qtd + (qtd === 1 ? ' unidade' : ' unidades');
 
             if(!confirm('Confirmar reposi\u00E7\u00E3o?\n\n' + p.nome + '\n+ ' + texto + '\nNovo estoque: ' + criarEstoqueVisual(p, Number(p.estoque || 0) + qtd * (embalagem ? Number(p.unidadesPorEmbalagem || 1) : 1)))) return;
+            if(reposicaoEmAndamento) return;
+            reposicaoEmAndamento = true;
 
- 
+            const assinaturaReposicao = JSON.stringify({id:p.id, quantidade:qtd, tipo:tipo, operador:usuarioAtual.nome});
+            if(!chaveReposicaoPendente || assinaturaReposicaoPendente !== assinaturaReposicao) {
+                chaveReposicaoPendente = gerarChaveIdempotencia('REPO');
+                assinaturaReposicaoPendente = assinaturaReposicao;
+            }
 
             mostrarLoading(true);
 
@@ -6004,12 +6066,14 @@ document.getElementById('troca-forma').value = 'Pix';
 
                 const r = await apiPost({
 
-                    acao:'registrarReposicao', id:p.id, quantidade:qtd,
+                    acao:'registrarReposicao', idReposicao:chaveReposicaoPendente, id:p.id, quantidade:qtd,
 
                     tipoReposicao:tipo, responsavel:usuarioAtual.nome
 
                 });
 
+                chaveReposicaoPendente = '';
+                assinaturaReposicaoPendente = '';
                 alert(r.mensagem || 'Reposi\u00E7\u00E3o registrada!');
 
                 await carregarDadosSemAbrirTurno();
@@ -6024,6 +6088,7 @@ document.getElementById('troca-forma').value = 'Pix';
 
             } finally {
 
+                reposicaoEmAndamento = false;
                 mostrarLoading(false);
 
             }
@@ -6352,7 +6417,7 @@ document.getElementById('troca-forma').value = 'Pix';
 
             const p = produtos.find(x => String(x.id) === String(id));
 
-            if(!confirm("Excluir " + (p ? p.nome : "este produto") + "?")) return;
+            if(!confirm("Inativar " + (p ? p.nome : "este produto") + "? Ele sai da tela de vendas, mas o histórico é preservado.")) return;
 
  
 
@@ -6722,7 +6787,7 @@ document.getElementById('troca-forma').value = 'Pix';
 
             if(!ehAdmin()) return;
 
-            if(!confirm("Excluir " + nome + " da equipe?")) return;
+            if(!confirm("Inativar " + nome + "? O histórico de vendas dele é preservado.")) return;
 
  
 
