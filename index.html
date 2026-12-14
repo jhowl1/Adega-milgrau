@@ -2770,6 +2770,16 @@
 
  
 
+                <div id="caixa-status" style="margin-bottom:14px;padding:12px;border:1px solid var(--border);border-radius:8px;color:var(--text-muted);font-size:.9rem;">Caixa aberto.</div>
+
+                <div id="caixa-fechar-area" style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+
+                    <input type="number" id="caixa-dinheiro-contado" min="0" step="0.01" placeholder="Dinheiro contado na gaveta (R$)" style="flex:1;min-width:220px;padding:12px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);">
+
+                    <button class="btn-grande" style="background:var(--primary);color:#000;flex:1;" onclick="fecharMeuCaixa()">&#x1F512; Fechar meu caixa</button>
+
+                </div>
+
                 <div style="display:flex;gap:10px;flex-wrap:wrap;">
 
                     <button class="btn-grande" style="background:#25D366;color:white;flex:1;" onclick="enviarRelatorioWhatsApp()">&#x1F4F2; Enviar WhatsApp</button>
@@ -5605,7 +5615,8 @@ document.getElementById('troca-forma').value = 'Pix';
                 const lista = (d.funcionarios || []).filter(f =>
                     Number(f.totalVendido || 0) !== 0 ||
                     Number((f.trocasDinheiro || {}).quantidade || 0) > 0 ||
-                    Number((f.cancelamentos || {}).quantidadeVendas || 0) > 0);
+                    Number((f.cancelamentos || {}).quantidadeVendas || 0) > 0 ||
+                    (f.caixa && f.caixa.fechado));
 
                 if(!lista.length) {
                     box.innerHTML = '<p style="padding:8px 0;">Nenhuma venda ou troca registrada hoje.</p>';
@@ -5618,10 +5629,18 @@ document.getElementById('troca-forma').value = 'Pix';
                     const tr = f.trocasDinheiro || {};
                     const esp = f.esperadoCaixa || {};
                     const canc = f.cancelamentos || {};
+                    const cx = f.caixa || {};
+                    const statusCaixa = cx.fechado
+                        ? '<span style="color:var(--success);font-weight:700;">✅ Fechado às ' + escaparHTML(String(cx.fechadoEm || '').slice(11, 16)) + '</span>' +
+                          ' · contado ' + formatarMoeda(cx.dinheiroContado) +
+                          ' · diferença <strong style="color:' + (Number(cx.diferenca || 0) === 0 ? 'var(--success)' : 'var(--danger)') + ';">' + formatarMoeda(cx.diferenca) + '</strong>' +
+                          ' <button class="btn-topo" onclick="reabrirCaixaFuncionario(\'' + escaparAtributo(f.operador) + '\')">Reabrir caixa</button>'
+                        : '<span style="color:var(--primary);font-weight:700;">🟡 Caixa aberto</span>';
 
                     return '<div style="padding:12px;border:1px solid var(--border);border-radius:8px;margin-bottom:10px;background:var(--bg);color:var(--text);">' +
                         '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">' +
                             '<strong>' + escaparHTML(f.operador) + '</strong>' +
+                            '<span>' + statusCaixa + '</span>' +
                             '<strong style="color:var(--success);">Vendeu ' + formatarMoeda(f.totalVendido) + '</strong>' +
                         '</div>' +
                         '<div style="color:var(--text-muted);font-size:.82rem;margin-top:6px;line-height:1.6;">' +
@@ -5737,6 +5756,32 @@ document.getElementById('troca-forma').value = 'Pix';
             } catch(err) {
 
                 alert('Erro ao inativar:\n' + err.message);
+
+            } finally {
+
+                mostrarLoading(false);
+
+            }
+
+        }
+
+        async function reabrirCaixaFuncionario(operador) {
+
+            if(!confirm('Reabrir o caixa de ' + operador + '? Ele volta a poder vender e trocar hoje.')) return;
+
+            mostrarLoading(true);
+
+            try {
+
+                const r = await apiPost({acao:'reabrirCaixa', operadorAlvo:operador});
+
+                alert(r.mensagem || 'Caixa reaberto.');
+
+                carregarDashboard();
+
+            } catch(err) {
+
+                alert('Erro ao reabrir o caixa:\n' + err.message);
 
             } finally {
 
@@ -5926,6 +5971,8 @@ document.getElementById('troca-forma').value = 'Pix';
 
                 atualizarTurnoTopo();
 
+                renderStatusCaixa(d.caixa || (d.fechamento || {}).caixa);
+
             } catch(err) {
 
                 console.error(err);
@@ -5935,6 +5982,62 @@ document.getElementById('troca-forma').value = 'Pix';
         }
 
  
+
+        function renderStatusCaixa(caixa) {
+
+            const box = document.getElementById('caixa-status');
+            const area = document.getElementById('caixa-fechar-area');
+            if(!box) return;
+
+            if(caixa && caixa.fechado) {
+                const dif = Number(caixa.diferenca || 0);
+                box.innerHTML = '<strong style="color:var(--success);">✅ Caixa fechado</strong> às ' +
+                    escaparHTML(String(caixa.fechadoEm || '').slice(11, 16)) +
+                    ' · Dinheiro contado: ' + formatarMoeda(caixa.dinheiroContado) +
+                    ' · Esperado: ' + formatarMoeda(caixa.esperadoDinheiro) +
+                    ' · Diferença: <strong style="color:' + (dif === 0 ? 'var(--success)' : 'var(--danger)') + ';">' +
+                    formatarMoeda(dif) + '</strong><br>Você não consegue vender nem trocar até a dona/Admin reabrir seu caixa. Amanhã ele abre sozinho.';
+                if(area) area.style.display = 'none';
+            } else {
+                box.innerHTML = '<strong style="color:var(--primary);">🟡 Caixa aberto.</strong> No fim do seu dia, conte o dinheiro da gaveta e toque em "Fechar meu caixa". Depois de fechar, você não vende mais hoje.';
+                if(area) area.style.display = 'flex';
+            }
+
+        }
+
+        async function fecharMeuCaixa() {
+
+            const campo = document.getElementById('caixa-dinheiro-contado');
+            const valor = campo ? campo.value : '';
+
+            if(valor === '' || Number(valor) < 0) {
+                alert('Conte o dinheiro da gaveta e informe o valor antes de fechar.');
+                return;
+            }
+
+            if(!confirm('Fechar seu caixa de hoje com ' + formatarMoeda(Number(valor)) + ' contados?\n\nDepois de fechar, você não consegue mais vender nem fazer troca hoje. Só a dona/Admin pode reabrir.')) return;
+
+            mostrarLoading(true);
+
+            try {
+
+                const r = await apiPost({acao:'fecharCaixa', dinheiroContado:Number(valor)});
+
+                alert(r.mensagem || 'Caixa fechado.');
+
+                atualizarRelatorioCaixa();
+
+            } catch(err) {
+
+                alert('Erro ao fechar o caixa:\n' + err.message);
+
+            } finally {
+
+                mostrarLoading(false);
+
+            }
+
+        }
 
         function enviarRelatorioWhatsApp() {
 
