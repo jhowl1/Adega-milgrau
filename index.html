@@ -2438,6 +2438,14 @@
 
  
 
+                <div class="dashboard-lista" style="margin-top:16px;">
+
+                    <h3 style="margin-bottom:10px;">&#x1F4CA; Fechamento por Funcionário (hoje)</h3>
+
+                    <div id="dashboard-fechamento-lista" style="color:var(--text-muted);font-size:.88rem;">Carregando...</div>
+
+                </div>
+
                 <div class="dashboard-duplo">
 
                     <div class="dashboard-lista">
@@ -5554,6 +5562,8 @@ document.getElementById('troca-forma').value = 'Pix';
 
                 carregarAuditoriaDashboard();
 
+                carregarFechamentoDashboard();
+
             } catch(err) {
 
                 console.error(err);
@@ -5563,6 +5573,65 @@ document.getElementById('troca-forma').value = 'Pix';
         }
 
  
+
+        async function carregarFechamentoDashboard() {
+
+            const box = document.getElementById('dashboard-fechamento-lista');
+
+            if(!box || !ehAdmin()) return;
+
+            try {
+
+                const d = await apiPost({acao:'fechamento'});
+
+                const lista = (d.funcionarios || []).filter(f =>
+                    Number(f.totalVendido || 0) !== 0 ||
+                    Number((f.trocasDinheiro || {}).quantidade || 0) > 0 ||
+                    Number((f.cancelamentos || {}).quantidadeVendas || 0) > 0);
+
+                if(!lista.length) {
+                    box.innerHTML = '<p style="padding:8px 0;">Nenhuma venda ou troca registrada hoje.</p>';
+                    return;
+                }
+
+                box.innerHTML = lista.map(f => {
+
+                    const pg = f.pagamentos || {};
+                    const tr = f.trocasDinheiro || {};
+                    const esp = f.esperadoCaixa || {};
+                    const canc = f.cancelamentos || {};
+
+                    return '<div style="padding:12px;border:1px solid var(--border);border-radius:8px;margin-bottom:10px;background:var(--bg);color:var(--text);">' +
+                        '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">' +
+                            '<strong>' + escaparHTML(f.operador) + '</strong>' +
+                            '<strong style="color:var(--success);">Vendeu ' + formatarMoeda(f.totalVendido) + '</strong>' +
+                        '</div>' +
+                        '<div style="color:var(--text-muted);font-size:.82rem;margin-top:6px;line-height:1.6;">' +
+                            'Pix ' + formatarMoeda(pg.pix) + ' &bull; Dinheiro ' + formatarMoeda(pg.dinheiro) +
+                            ' &bull; Débito ' + formatarMoeda(pg.debito) + ' &bull; Crédito ' + formatarMoeda(pg.credito) +
+                            (Number(pg.diversos || 0) ? ' &bull; Diversos ' + formatarMoeda(pg.diversos) : '') + '<br>' +
+                            'Trocas por dinheiro: <strong>' + Number(tr.quantidade || 0) + '</strong>' +
+                            ' &bull; entregou ' + formatarMoeda(tr.dinheiroEntregue) + ' em dinheiro' +
+                            ' &bull; recebeu ' + formatarMoeda(tr.totalRecebido) +
+                            ' (Pix ' + formatarMoeda(tr.pix) + ', débito ' + formatarMoeda(tr.debito) + ', crédito ' + formatarMoeda(tr.credito) + ')' +
+                            ' &bull; taxas ' + formatarMoeda(tr.taxas) + '<br>' +
+                            'Esperado no caixa: dinheiro ' + formatarMoeda(esp.dinheiro) +
+                            ' &bull; Pix ' + formatarMoeda(esp.pix) +
+                            ' &bull; débito ' + formatarMoeda(esp.debito) +
+                            ' &bull; crédito ' + formatarMoeda(esp.credito) +
+                            (Number(canc.quantidadeVendas || 0) ? '<br>Cancelamentos: ' + Number(canc.quantidadeVendas) + ' venda(s), ' + formatarMoeda(canc.valorOriginal) : '') +
+                        '</div>' +
+                    '</div>';
+
+                }).join('');
+
+            } catch(err) {
+
+                box.innerHTML = '<p style="color:var(--danger);padding:8px 0;">Erro ao carregar o fechamento: ' + escaparHTML(err.message) + '</p>';
+
+            }
+
+        }
 
         function preencherFiltroAuditoriaDashboard() {
 
