@@ -2358,6 +2358,8 @@
 
         <button class="active" onclick="mudarAba('vendas', this)">&#x1F6D2; Vendas / PDV</button>
 
+        <button onclick="mudarAba('fechamento', this)">&#x1F4CA; Meu Caixa</button>
+
         <button class="admin-only-nav" onclick="mudarAba('reposicao', this)">&#x1F4E6; Reposi&#xE7;&#xE3;o / Estoque</button>
 
         <button class="admin-only-nav" onclick="mudarAba('produtos', this)">&#x1F9FE; Produtos</button>
@@ -2406,7 +2408,9 @@
 
                     <div class="dashboard-card"><small>DINHEIRO</small><strong id="dash-dinheiro">R$ 0,00</strong></div>
 
-                    <div class="dashboard-card"><small>CART&#xD5;ES / DIVERSOS</small><strong id="dash-cartoes">R$ 0,00</strong></div>
+                    <div class="dashboard-card"><small>CART&#xD5;ES</small><strong id="dash-cartoes">R$ 0,00</strong></div>
+
+                    <div class="dashboard-card"><small>DIVERSOS</small><strong id="dash-diversos">R$ 0,00</strong></div>
 
                     <div class="dashboard-card"><small>TAXAS DE TROCA</small><strong id="dash-troca-taxas">R$ 0,00</strong></div>
 
@@ -2443,6 +2447,16 @@
                     <h3 style="margin-bottom:10px;">&#x1F4CA; Fechamento por Funcionário (hoje)</h3>
 
                     <div id="dashboard-fechamento-lista" style="color:var(--text-muted);font-size:.88rem;">Carregando...</div>
+
+                </div>
+
+                <div class="dashboard-lista" style="margin-top:16px;">
+
+                    <h3 style="margin-bottom:10px;">&#x1F9F9; Cadastros Duplicados e Códigos Repetidos</h3>
+
+                    <p style="color:var(--text-muted);font-size:.84rem;margin-bottom:12px;">Produtos com o mesmo código ou o mesmo nome. Confira preço e estoque antes de inativar — inativar não apaga o histórico de vendas.</p>
+
+                    <div id="dashboard-duplicados-lista" style="color:var(--text-muted);font-size:.88rem;">Carregando...</div>
 
                 </div>
 
@@ -5548,6 +5562,8 @@ document.getElementById('troca-forma').value = 'Pix';
 
                 document.getElementById('dash-cartoes').innerText = formatarMoeda(Number(v.cartao || 0));
 
+                document.getElementById('dash-diversos').innerText = formatarMoeda(Number(v.diversos || 0));
+
                 const t = d.trocasHoje || {};
 
                 document.getElementById('dash-troca-taxas').innerText = formatarMoeda(t.taxas || 0);
@@ -5563,6 +5579,8 @@ document.getElementById('troca-forma').value = 'Pix';
                 carregarAuditoriaDashboard();
 
                 carregarFechamentoDashboard();
+
+                renderDuplicadosDashboard();
 
             } catch(err) {
 
@@ -5628,6 +5646,101 @@ document.getElementById('troca-forma').value = 'Pix';
             } catch(err) {
 
                 box.innerHTML = '<p style="color:var(--danger);padding:8px 0;">Erro ao carregar o fechamento: ' + escaparHTML(err.message) + '</p>';
+
+            }
+
+        }
+
+        function renderDuplicadosDashboard() {
+
+            const box = document.getElementById('dashboard-duplicados-lista');
+
+            if(!box || !ehAdmin()) return;
+
+            const ativos = (produtos || []).filter(p => normalizarTexto(p.status) !== 'inativo');
+            const grupos = [];
+            const chavesVistas = {};
+
+            function adicionarGrupo(rotulo, lista) {
+                const ids = lista.map(p => p.id).sort().join('|');
+                if(lista.length < 2 || chavesVistas[ids]) return;
+                chavesVistas[ids] = true;
+                grupos.push({rotulo:rotulo, lista:lista});
+            }
+
+            const porCodigo = {};
+            ativos.forEach(p => {
+                [p.codigo, p.codigoEmbalagem].forEach(codigo => {
+                    const cod = String(codigo || '').trim();
+                    if(!cod) return;
+                    if(!porCodigo[cod]) porCodigo[cod] = [];
+                    if(!porCodigo[cod].some(x => x.id === p.id)) porCodigo[cod].push(p);
+                });
+            });
+            Object.keys(porCodigo).sort().forEach(cod =>
+                adicionarGrupo('Código repetido: ' + cod, porCodigo[cod]));
+
+            const porNome = {};
+            ativos.forEach(p => {
+                const nome = normalizarTexto(p.nome).replace(/[^a-z0-9]+/g, ' ').trim();
+                if(!porNome[nome]) porNome[nome] = [];
+                porNome[nome].push(p);
+            });
+            Object.keys(porNome).sort().forEach(nome =>
+                adicionarGrupo('Mesmo nome: ' + porNome[nome][0].nome, porNome[nome]));
+
+            if(!grupos.length) {
+                box.innerHTML = '<p style="padding:8px 0;color:var(--success);">Nenhum cadastro duplicado ou código repetido entre os produtos ativos.</p>';
+                return;
+            }
+
+            box.innerHTML = '<p style="margin-bottom:10px;">' + grupos.length + ' grupo(s) para revisar:</p>' +
+                grupos.map(grupo =>
+                    '<div style="padding:12px;border:1px solid var(--border);border-radius:8px;margin-bottom:10px;background:var(--bg);color:var(--text);">' +
+                        '<strong>' + escaparHTML(grupo.rotulo) + '</strong>' +
+                        grupo.lista.map(p =>
+                            '<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:8px;">' +
+                                '<span>' + escaparHTML(p.nome) +
+                                    ' <small style="color:var(--text-muted);">' + escaparHTML(p.categoria) +
+                                    ' &bull; ' + formatarMoeda(p.preco) +
+                                    ' &bull; estoque ' + Number(p.estoque || 0) +
+                                    (p.codigo ? ' &bull; cód. ' + escaparHTML(p.codigo) : '') +
+                                    '</small></span>' +
+                                '<button class="btn-topo" onclick="inativarDuplicado(\'' + escaparAtributo(p.id) + '\')">Inativar este</button>' +
+                            '</div>'
+                        ).join('') +
+                    '</div>'
+                ).join('');
+
+        }
+
+        async function inativarDuplicado(id) {
+
+            const p = (produtos || []).find(x => String(x.id) === String(id));
+
+            if(!p) return;
+
+            if(!confirm('Inativar "' + p.nome + '" (' + formatarMoeda(p.preco) + ', estoque ' + Number(p.estoque || 0) + ')?\n\nEle sai da tela de vendas, mas o histórico é preservado.')) return;
+
+            mostrarLoading(true);
+
+            try {
+
+                const r = await apiPost({acao:'deletarProduto', id:id});
+
+                alert(r.mensagem || 'Produto inativado.');
+
+                await carregarDadosSemAbrirTurno();
+
+                carregarDashboard();
+
+            } catch(err) {
+
+                alert('Erro ao inativar:\n' + err.message);
+
+            } finally {
+
+                mostrarLoading(false);
 
             }
 
