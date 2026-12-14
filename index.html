@@ -2416,7 +2416,7 @@
 
                 <div class="dashboard-lista" style="margin-top:16px;">
 
-                    <h3 style="margin-bottom:10px;">&#x1F50E; Auditoria de Vendas por FuncionÃ¡rio</h3>
+                    <h3 style="margin-bottom:10px;">&#x1F50E; Auditoria de Vendas por Funcionário</h3>
 
                     <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
 
@@ -2424,7 +2424,7 @@
 
                         <div class="form-group" style="margin:0;flex:1;min-width:160px;"><label>Data final</label><input type="date" id="dashboard-auditoria-data-final"></div>
 
-                        <div class="form-group" style="margin:0;flex:1;min-width:180px;"><label>FuncionÃ¡rio</label><select id="dashboard-auditoria-operador"><option value="">Todos</option></select></div>
+                        <div class="form-group" style="margin:0;flex:1;min-width:180px;"><label>Funcionário</label><select id="dashboard-auditoria-operador"><option value="">Todos</option></select></div>
 
                         <button class="btn-topo" onclick="carregarAuditoriaDashboard()" style="align-self:end;">&#x1F50D; Consultar</button>
 
@@ -2770,11 +2770,11 @@
 
                 <h2 style="font-size:1.3rem;margin-bottom:6px;">&#x1F50D; Auditoria de Vendas</h2>
 
-                <p style="color:var(--text-muted);font-size:.85rem;margin-bottom:18px;">Consulta somente a aba <strong>Vendas</strong>. NÃ£o altera os dados da planilha.</p>
+                <p style="color:var(--text-muted);font-size:.85rem;margin-bottom:18px;">Consulta somente a aba <strong>Vendas</strong>. Não altera os dados da planilha.</p>
 
                 <div class="form-grid-novo">
 
-                    <div class="form-group"><label>FuncionÃ¡rio</label><select id="auditoria-funcionario"><option value="">Todos</option></select></div>
+                    <div class="form-group"><label>Funcionário</label><select id="auditoria-funcionario"><option value="">Todos</option></select></div>
 
                     <div class="form-group"><label>Produto</label><input id="auditoria-produto" type="text" placeholder="Todos os produtos"></div>
 
@@ -2794,7 +2794,7 @@
 
                 <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:18px;">
 
-                    <div class="dashboard-card"><small>LANÃAMENTOS</small><strong id="auditoria-lancamentos">0</strong></div>
+                    <div class="dashboard-card"><small>LANÇAMENTOS</small><strong id="auditoria-lancamentos">0</strong></div>
 
                     <div class="dashboard-card"><small>QUANTIDADE</small><strong id="auditoria-quantidade">0</strong></div>
 
@@ -2808,7 +2808,7 @@
 
                         <thead><tr style="background:var(--bg);">
 
-                            <th style="padding:10px;text-align:left;">Data/Hora</th><th style="padding:10px;text-align:left;">FuncionÃ¡rio</th>
+                            <th style="padding:10px;text-align:left;">Data/Hora</th><th style="padding:10px;text-align:left;">Funcionário</th>
 
                             <th style="padding:10px;text-align:left;">Produto</th><th style="padding:10px;text-align:right;">Qtd.</th>
 
@@ -3170,7 +3170,7 @@
 
             <p style="color:var(--text-muted);font-size:.86rem;margin-bottom:14px;">
 
-                Escolha os itens do combo. O sistema respeita o limite configurado para cada seÃ§Ã£o.
+                Escolha os itens do combo. O sistema respeita o limite configurado para cada seção.
 
             </p>
 
@@ -3244,7 +3244,7 @@
 
             <div class="form-group">
 
-                <label>EnergÃ©tico (opcional)</label>
+                <label>Energético (opcional)</label>
 
                 <select id="dose-ene-sel"></select>
 
@@ -3387,7 +3387,8 @@
             const corpo = Object.assign({}, obj);
             if(usuarioAtual && usuarioAtual.token && !corpo.token) corpo.token = usuarioAtual.token;
             const controle = new AbortController();
-            const temporizador = setTimeout(() => controle.abort(), 45000);
+            const acoesLentas = ['auditoriaVendas','resumoHoje','resumoOperador','fechamento'];
+            const temporizador = setTimeout(() => controle.abort(), acoesLentas.includes(corpo.acao) ? 120000 : 45000);
             try {
                 const res = await fetch(URL_API, {
                     method:'POST',
@@ -3398,7 +3399,9 @@
                 return await lerRespostaAPI(res);
             } catch(err) {
                 if(err && err.name === 'AbortError') {
-                    throw new Error('A conexão demorou demais e a confirmação não voltou. Não monte a operação de novo: tente finalizar novamente com o mesmo carrinho, pois o identificador evita duplicar.');
+                    throw new Error(acoesLentas.includes(corpo.acao)
+                        ? 'A consulta demorou demais. Toque em Consultar novamente; se persistir, reduza o período de datas.'
+                        : 'A conexão demorou demais e a confirmação não voltou. Não monte a operação de novo: tente finalizar novamente com o mesmo carrinho, pois o identificador evita duplicar.');
                 }
                 throw err;
             } finally {
@@ -3588,6 +3591,8 @@
 
             aplicarPermissoes();
 
+            atualizarTurnoTopo();
+
             atualizarInterfaceCompleta();
 
             const btn = ehAdmin() ? document.querySelector('nav button.admin-only-nav') : document.querySelector('nav button[onclick*="vendas"]');
@@ -3656,7 +3661,7 @@
 
  
 
-        /* SEM TURNOS: vendas e trocas sÃ£o vinculadas ao operador e Ã  data/hora. */
+        /* SEM TURNOS: vendas e trocas são vinculadas ao operador e à data/hora. */
 
         function atualizarTurnoTopo() {
 
@@ -3666,7 +3671,7 @@
 
             const legenda = document.getElementById('fechamento-turno-legenda');
 
-            if(legenda) legenda.innerText = usuarioAtual ? 'Vendas e trocas do operador ' + usuarioAtual.nome + ' â sem turno.' : 'Sem operador.';
+            if(legenda) legenda.innerText = usuarioAtual ? 'Vendas e trocas do operador ' + usuarioAtual.nome + ' — sem turno.' : 'Sem operador.';
 
         }
 
@@ -5413,7 +5418,7 @@ document.getElementById('troca-forma').value = 'Pix';
 
         async function confirmarTrocaDinheiro() {
 
-            if(!usuarioAtual) return alert("FaÃ§a login novamente.");
+            if(!usuarioAtual) return alert("Faça login novamente.");
 
  
 
@@ -5606,11 +5611,11 @@ document.getElementById('troca-forma').value = 'Pix';
 
                     <td style="padding:10px;">${escaparHTML(v.produto)}</td><td style="padding:10px;text-align:right;">${Number(v.quantidade||0)}</td>
 
-                    <td style="padding:10px;">${escaparHTML(v.idVenda||'â')}</td><td style="padding:10px;">${escaparHTML(v.pagamento||'â')}</td>
+                    <td style="padding:10px;">${escaparHTML(v.idVenda||'—')}</td><td style="padding:10px;">${escaparHTML(v.pagamento||'—')}</td>
 
                     <td style="padding:10px;text-align:right;">${formatarMoeda(v.valor||0)}</td></tr>`).join('');
 
-            }catch(err){alert("NÃ£o foi possÃ­vel carregar a auditoria:\n"+err.message);}
+            }catch(err){alert("Não foi possível carregar a auditoria:\n"+err.message);}
 
             finally{mostrarLoading(false);}
 
@@ -5642,13 +5647,13 @@ document.getElementById('troca-forma').value = 'Pix';
 
                 const box = document.getElementById('dashboard-auditoria-lista');
 
-                if(resumo) resumo.innerText = lista.length + ' lanÃ§amento(s) â Total: ' + formatarMoeda(d.totalValor ?? d.total ?? 0);
+                if(resumo) resumo.innerText = lista.length + ' lançamento(s) — Total: ' + formatarMoeda(d.totalValor ?? d.total ?? 0);
 
                 if(!box) return;
 
                 if(!lista.length) { box.innerHTML = '<p style="color:var(--text-muted);padding:10px 0;">Nenhuma venda encontrada.</p>'; return; }
 
-                box.innerHTML = lista.map(v => `<div style="padding:10px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;background:var(--bg);"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;"><strong>${escaparHTML(v.produto)}</strong><strong style="color:var(--success);">${formatarMoeda(v.valor)}</strong></div><div style="color:var(--text-muted);font-size:.78rem;margin-top:4px;">${escaparHTML(v.dataHora)} â¢ FuncionÃ¡rio: <strong>${escaparHTML(v.operador)}</strong> â¢ Qtd: ${v.quantidade} â¢ ${escaparHTML(v.pagamento)} â¢ ${escaparHTML(v.tipoVenda)}</div><div style="color:var(--text-muted);font-size:.72rem;margin-top:3px;">ID venda: ${escaparHTML(v.idVenda)}</div></div>`).join('');
+                box.innerHTML = lista.map(v => `<div style="padding:10px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;background:var(--bg);"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;"><strong>${escaparHTML(v.produto)}</strong><strong style="color:var(--success);">${formatarMoeda(v.valor)}</strong></div><div style="color:var(--text-muted);font-size:.78rem;margin-top:4px;">${escaparHTML(v.dataHora)} • Funcionário: <strong>${escaparHTML(v.operador)}</strong> • Qtd: ${v.quantidade} • ${escaparHTML(v.pagamento)} • ${escaparHTML(v.tipoVenda)}</div><div style="color:var(--text-muted);font-size:.72rem;margin-top:3px;">ID venda: ${escaparHTML(v.idVenda)}</div></div>`).join('');
 
             } catch(err) {
 
