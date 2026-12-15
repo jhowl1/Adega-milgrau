@@ -8,30 +8,30 @@
   * { box-sizing: border-box; margin: 0; padding: 0; font-family: Arial, Helvetica, sans-serif; }
   html, body { height: 100%; }
   body { background: #09090b; color: #fafafa; overflow: hidden; }
-  #palco { position: fixed; top: 0; left: 0; width: 1920px; height: 1080px; transform-origin: 0 0; -webkit-transform-origin: 0 0; }
-  .slide { position: absolute; top: 0; left: 0; right: 0; bottom: 0; padding: 36px 48px; opacity: 0; display: none; background-size: cover; background-position: center; }
+  #palco { position: fixed; top: 0; left: 0; right: 0; bottom: 0; width: 100%; height: 100%; }
+  .slide { position: absolute; top: 0; left: 0; right: 0; bottom: 0; width: 100%; height: 100%; padding: 2.5% 3.5%; opacity: 0; display: none; background-repeat: no-repeat; background-position: center center; -webkit-background-size: cover; background-size: cover; }
   .slide.ativo { opacity: 1; display: block; }
   .fundo-cocktails { background-image: url('tv-img/cocktails.jpg'); }
   .fundo-cerveja { background-image: url('tv-img/5e2dfc4d-e1b7-4e17-b0fe-d7cb8fdcb79d.jpg'); }
   .fundo-whisky { background-image: url('tv-img/d7d4a62e-a261-4c01-8f1d-4986e50ea697.jpg'); }
   .veu { position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: #09090b; opacity: 0.72; }
   .conteudo { position: relative; z-index: 2; }
-  .marca { color: #f59e0b; font-size: 28px; font-weight: bold; letter-spacing: 2px; }
-  h1 { font-size: 76px; line-height: 1.08; margin: 90px 0 24px; text-shadow: 0 4px 24px #000; }
+  .marca { color: #f59e0b; font-size: 28px; font-size: 1.6vw; font-weight: bold; letter-spacing: 2px; }
+  h1 { font-size: 76px; font-size: 4.2vw; line-height: 1.08; margin: 90px 0 24px; text-shadow: 0 4px 24px #000; }
   h1 .destaque, h2 .destaque { color: #f59e0b; }
-  h2 { font-size: 48px; margin: 14px 0 28px; text-shadow: 0 4px 20px #000; }
-  .sub { color: #d4d4d8; font-size: 27px; line-height: 1.4; }
+  h2 { font-size: 48px; font-size: 2.7vw; margin: 14px 0 28px; text-shadow: 0 4px 20px #000; }
+  .sub { color: #d4d4d8; font-size: 27px; font-size: 1.5vw; line-height: 1.4; }
   .grade:after, .lista:after { content: ''; display: block; clear: both; }
   .card { float: left; width: 31.5%; margin: 0 0.9% 18px; background: #1c1917; border: 1px solid #b45309; border-radius: 18px; padding: 20px; min-height: 168px; }
-  .card .nome { font-size: 26px; font-weight: bold; line-height: 1.2; min-height: 62px; }
-  .card .cat { color: #a1a1aa; font-size: 17px; margin-top: 6px; text-transform: uppercase; letter-spacing: 2px; }
-  .preco { display: inline-block; background: #f59e0b; color: #000; font-size: 34px; font-weight: bold; margin-top: 14px; padding: 4px 20px; border-radius: 999px; }
+  .card .nome { font-size: 26px; font-size: 1.45vw; font-weight: bold; line-height: 1.2; min-height: 62px; }
+  .card .cat { color: #a1a1aa; font-size: 17px; font-size: 0.95vw; margin-top: 6px; text-transform: uppercase; letter-spacing: 2px; }
+  .preco { display: inline-block; background: #f59e0b; color: #000; font-size: 34px; font-size: 1.9vw; font-weight: bold; margin-top: 14px; padding: 4px 20px; border-radius: 999px; }
   .item { float: left; width: 48.5%; margin: 0 0.75% 14px; background: #18181b; border: 1px solid #92400e; border-radius: 14px; padding: 14px 18px; }
-  .item .nome { font-size: 25px; font-weight: bold; }
-  .item .preco { float: right; font-size: 26px; margin-top: 0; padding: 2px 16px; }
+  .item .nome { font-size: 25px; font-size: 1.4vw; font-weight: bold; }
+  .item .preco { float: right; font-size: 26px; font-size: 1.45vw; margin-top: 0; padding: 2px 16px; }
   .aviso { text-align: center; padding-top: 60px; }
-  .aviso .icone { font-size: 96px; }
-  .aviso h1 { margin: 24px 0 18px; font-size: 64px; }
+  .aviso .icone { font-size: 96px; font-size: 5.5vw; }
+  .aviso h1 { margin: 24px 0 18px; font-size: 64px; font-size: 3.6vw; }
   #progresso { position: fixed; left: 0; bottom: 0; height: 6px; background: #f59e0b; width: 0; z-index: 5; }
   #tela-cheia { position: fixed; right: 28px; bottom: 28px; background: #f59e0b; color: #000; border: none; border-radius: 12px; padding: 16px 26px; font-size: 20px; font-weight: bold; z-index: 6; }
   body.rodando #tela-cheia { display: none; }
@@ -212,24 +212,8 @@ document.onclick = function (e) {
   var alvo = e.target || e.srcElement;
   if (alvo && alvo.id !== 'tela-cheia') mostrar((atual + 1) % slides.length);
 };
-function ajustarEscala() {
-  var largura = window.innerWidth || document.documentElement.clientWidth || 1920;
-  var altura = window.innerHeight || document.documentElement.clientHeight || 1080;
-  var escala = Math.min(largura / 1920, altura / 1080);
-  var palco = document.getElementById('palco');
-  if ('transform' in palco.style || 'webkitTransform' in palco.style) {
-    palco.style.transform = 'scale(' + escala + ')';
-    palco.style.webkitTransform = 'scale(' + escala + ')';
-    palco.style.left = Math.max(0, (largura - 1920 * escala) / 2) + 'px';
-    palco.style.top = Math.max(0, (altura - 1080 * escala) / 2) + 'px';
-  } else {
-    palco.style.zoom = escala;
-    palco.style.left = '0px';
-    palco.style.top = '0px';
-  }
-}
+function ajustarEscala() { /* layout fluido: adapta sozinho a qualquer tela */ }
 window.onresize = ajustarEscala;
-ajustarEscala();
 montarComProdutos([]);
 montarSlides();
 setInterval(montarSlides, 5 * 60 * 1000);
