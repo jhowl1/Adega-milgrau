@@ -3419,7 +3419,7 @@
             const corpo = Object.assign({}, obj);
             if(usuarioAtual && usuarioAtual.token && !corpo.token) corpo.token = usuarioAtual.token;
             const controle = new AbortController();
-            const acoesLentas = ['auditoriaVendas','resumoHoje','resumoOperador','fechamento'];
+            const acoesLentas = ['auditoriaVendas','resumoHoje','resumoOperador','fechamento','fecharCaixa','reabrirCaixa'];
             const temporizador = setTimeout(() => controle.abort(), acoesLentas.includes(corpo.acao) ? 120000 : 45000);
             try {
                 const res = await fetch(URL_API, {
@@ -3431,7 +3431,9 @@
                 return await lerRespostaAPI(res);
             } catch(err) {
                 if(err && err.name === 'AbortError') {
-                    throw new Error(acoesLentas.includes(corpo.acao)
+                    throw new Error(corpo.acao === 'fecharCaixa'
+                        ? 'O fechamento demorou demais e a confirmação não voltou. Atualize o Meu Caixa para ver se já fechou; se continuar aberto, toque em Fechar meu caixa de novo com o mesmo valor contado — não duplica.'
+                        : acoesLentas.includes(corpo.acao)
                         ? 'A consulta demorou demais. Toque em Consultar novamente; se persistir, reduza o período de datas.'
                         : 'A conexão demorou demais e a confirmação não voltou. Não monte a operação de novo: tente finalizar novamente com o mesmo carrinho, pois o identificador evita duplicar.');
                 }
@@ -3631,6 +3633,43 @@
 
             mudarAba(ehAdmin() ? 'inicio' : 'vendas', btn);
 
+            verificarAberturaCaixa();
+
+        }
+
+        let aberturaVerificadaPara = '';
+
+        async function verificarAberturaCaixa() {
+            if(!usuarioAtual) return;
+            const chave = usuarioAtual.nome + '|' + dataHojeLocalISO();
+            if(aberturaVerificadaPara === chave) return;
+            aberturaVerificadaPara = chave;
+            try {
+                const r = await apiPost({acao:'statusCaixa'});
+                const caixa = r.caixa || {};
+                if(caixa.fechado || caixa.aberturaInformada) return;
+                await pedirAberturaCaixa();
+            } catch(e) { /* backend antigo sem abertura: não trava a operação */ }
+        }
+
+        async function pedirAberturaCaixa() {
+            const resposta = prompt('Abertura do caixa de hoje\n\nCom quanto em dinheiro a gaveta está abrindo? (fundo de caixa / troco inicial)\nExemplo: 150 ou 150,00. Se abrir sem nada, informe 0.');
+            if(resposta === null) {
+                alert('Tudo bem, você pode informar depois no Meu Caixa. Sem a abertura, a diferença do fechamento não fecha certinha.');
+                return;
+            }
+            const valor = Number(String(resposta).replace(/[^0-9,.-]/g, '').replace(',', '.'));
+            if(isNaN(valor) || valor < 0) {
+                alert('Valor inválido. Informe só o número, por exemplo: 150');
+                return pedirAberturaCaixa();
+            }
+            try {
+                const r = await apiPost({acao:'registrarAberturaCaixa', valorAbertura: valor});
+                alert(r.mensagem || 'Abertura registrada.');
+                if(typeof atualizarRelatorioCaixa === 'function') atualizarRelatorioCaixa();
+            } catch(err) {
+                alert('Erro ao registrar a abertura:\n' + err.message);
+            }
         }
 
  
@@ -5652,7 +5691,7 @@ document.getElementById('troca-forma').value = 'Pix';
                             ' &bull; recebeu ' + formatarMoeda(tr.totalRecebido) +
                             ' (Pix ' + formatarMoeda(tr.pix) + ', débito ' + formatarMoeda(tr.debito) + ', crédito ' + formatarMoeda(tr.credito) + ')' +
                             ' &bull; taxas ' + formatarMoeda(tr.taxas) + '<br>' +
-                            'Esperado no caixa: dinheiro ' + formatarMoeda(esp.dinheiro) +
+                            'Abertura: ' + formatarMoeda(f.aberturaCaixa || 0) + ' · Esperado no caixa: dinheiro ' + formatarMoeda(esp.dinheiro) +
                             ' &bull; Pix ' + formatarMoeda(esp.pix) +
                             ' &bull; débito ' + formatarMoeda(esp.debito) +
                             ' &bull; crédito ' + formatarMoeda(esp.credito) +
@@ -5999,7 +6038,10 @@ document.getElementById('troca-forma').value = 'Pix';
                     formatarMoeda(dif) + '</strong><br>Você não consegue vender nem trocar até a dona/Admin reabrir seu caixa. Amanhã ele abre sozinho.';
                 if(area) area.style.display = 'none';
             } else {
-                box.innerHTML = '<strong style="color:var(--primary);">🟡 Caixa aberto.</strong> No fim do seu dia, conte o dinheiro da gaveta e toque em "Fechar meu caixa". Depois de fechar, você não vende mais hoje.';
+                const aberturaTxt = caixa && caixa.aberturaInformada
+                    ? ' Abertura de hoje: <strong>' + formatarMoeda(caixa.valorAbertura) + '</strong> (já entra no esperado).'
+                    : ' <button onclick="pedirAberturaCaixa()" style="padding:6px 12px;border-radius:8px;border:1px solid var(--primary);background:transparent;color:var(--primary);cursor:pointer;font-weight:bold;">Informar abertura do caixa</button>';
+                box.innerHTML = '<strong style="color:var(--primary);">🟡 Caixa aberto.</strong>' + aberturaTxt + '<br>No fim do seu dia, conte o dinheiro da gaveta e toque em "Fechar meu caixa". Depois de fechar, você não vende mais hoje.';
                 if(area) area.style.display = 'flex';
             }
 
