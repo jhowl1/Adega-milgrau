@@ -3457,7 +3457,49 @@
 
  
 
+
+        /* Cache de abertura: mostra a última lista guardada no aparelho na hora
+           e atualiza em segundo plano. A venda sempre confere no servidor. */
+        function aplicarDadosListar(data) {
+            produtos = Array.isArray(data.produtos) ? data.produtos : [];
+            equipe = Array.isArray(data.equipe) ? data.equipe : [];
+            try { localStorage.setItem('carbura-cache-listar', JSON.stringify({ quando: Date.now(), produtos: produtos, equipe: equipe })); } catch(e) {}
+            preencherLogin();
+            atualizarInterfaceCompleta();
+        }
+
+        function lerCacheListar() {
+            try {
+                const bruto = localStorage.getItem('carbura-cache-listar');
+                if (!bruto) return null;
+                const cache = JSON.parse(bruto);
+                if (!cache || !Array.isArray(cache.produtos) || !cache.produtos.length) return null;
+                if (Date.now() - (cache.quando || 0) > 12 * 60 * 60 * 1000) return null;
+                return cache;
+            } catch(e) { return null; }
+        }
+
         async function carregarDadosIniciais() {
+
+            const cache = lerCacheListar();
+
+            if (cache) {
+
+                produtos = cache.produtos;
+
+                equipe = cache.equipe || [];
+
+                preencherLogin();
+
+                atualizarInterfaceCompleta();
+
+                verificarCategoriaCadastro();
+
+                apiGet('listar').then(data => { aplicarDadosListar(data); verificarCategoriaCadastro(); }).catch(err => console.error(err));
+
+                return;
+
+            }
 
             mostrarLoading(true);
 
@@ -3465,13 +3507,7 @@
 
                 const data = await apiGet('listar');
 
-                produtos = Array.isArray(data.produtos) ? data.produtos : [];
-
-                equipe = Array.isArray(data.equipe) ? data.equipe : [];
-
-                preencherLogin();
-
-                atualizarInterfaceCompleta();
+                aplicarDadosListar(data);
 
                 verificarCategoriaCadastro();
 
@@ -3499,13 +3535,7 @@
 
                 const data = await apiGet('listar');
 
-                produtos = Array.isArray(data.produtos) ? data.produtos : [];
-
-                equipe = Array.isArray(data.equipe) ? data.equipe : [];
-
-                preencherLogin();
-
-                atualizarInterfaceCompleta();
+                aplicarDadosListar(data);
 
             } catch(err) {
 
