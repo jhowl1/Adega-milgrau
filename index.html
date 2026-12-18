@@ -3672,6 +3672,25 @@
             }
         }
 
+        async function salvarAberturaInline() {
+            const campo = document.getElementById('abertura-valor');
+            const texto = campo ? String(campo.value).trim() : '';
+            const valor = Number(texto.replace(/[^0-9,.-]/g, '').replace(',', '.'));
+            if(texto === '' || isNaN(valor) || valor < 0) {
+                alert('Informe com quanto em dinheiro a gaveta abriu hoje. Exemplo: 150. Se abriu sem nada, informe 0.');
+                if(campo) campo.focus();
+                return;
+            }
+            if(!confirm('Registrar abertura de hoje com ' + formatarMoeda(valor) + '?\n\nÉ o valor do começo do turno, não o que tem na gaveta agora. Depois de salvar, só a dona/Admin corrige.')) return;
+            try {
+                const r = await apiPost({acao:'registrarAberturaCaixa', valorAbertura: valor});
+                alert(r.mensagem || 'Abertura registrada.');
+                if(typeof atualizarRelatorioCaixa === 'function') atualizarRelatorioCaixa();
+            } catch(err) {
+                alert('Erro ao registrar a abertura:\n' + err.message);
+            }
+        }
+
  
 
         async function sairSistema() {
@@ -6038,10 +6057,21 @@ document.getElementById('troca-forma').value = 'Pix';
                     formatarMoeda(dif) + '</strong><br>Você não consegue vender nem trocar até a dona/Admin reabrir seu caixa. Amanhã ele abre sozinho.';
                 if(area) area.style.display = 'none';
             } else {
-                const aberturaTxt = caixa && caixa.aberturaInformada
-                    ? ' Abertura de hoje: <strong>' + formatarMoeda(caixa.valorAbertura) + '</strong> (já entra no esperado).'
-                    : ' <button onclick="pedirAberturaCaixa()" style="padding:6px 12px;border-radius:8px;border:1px solid var(--primary);background:transparent;color:var(--primary);cursor:pointer;font-weight:bold;">Informar abertura do caixa</button>';
-                box.innerHTML = '<strong style="color:var(--primary);">🟡 Caixa aberto.</strong>' + aberturaTxt + '<br>No fim do seu dia, conte o dinheiro da gaveta e toque em "Fechar meu caixa". Depois de fechar, você não vende mais hoje.';
+                if(caixa && caixa.aberturaInformada) {
+                    box.innerHTML = '<strong style="color:var(--primary);">🟡 Caixa aberto.</strong>' +
+                        '<div style="margin-top:10px;padding:12px;border-radius:10px;border:1px solid var(--success);font-size:16px;">✅ <strong>Abertura de hoje: ' + formatarMoeda(caixa.valorAbertura) + '</strong> — já entra no esperado em dinheiro.</div>' +
+                        '<div style="margin-top:10px;">No fim do seu dia, conte o dinheiro da gaveta e toque em "Fechar meu caixa". Depois de fechar, você não vende mais hoje.</div>';
+                } else {
+                    box.innerHTML = '<strong style="color:var(--primary);">🟡 Caixa aberto.</strong>' +
+                        '<div style="margin-top:12px;padding:16px;border-radius:12px;border:2px solid var(--primary);background:rgba(255,165,0,0.12);">' +
+                        '<div style="font-size:20px;font-weight:bold;margin-bottom:6px;">⚠️ Falta informar a abertura do caixa</div>' +
+                        '<div style="margin-bottom:12px;">Com quanto em dinheiro a gaveta <strong>abriu hoje, no começo do turno</strong>? Se abriu sem nada, informe 0. Sem isso, a diferença do fechamento fica errada.</div>' +
+                        '<div style="display:flex;gap:10px;flex-wrap:wrap;">' +
+                        '<input id="abertura-valor" type="text" inputmode="decimal" placeholder="Ex.: 150,00" style="flex:1;min-width:160px;padding:14px;border-radius:10px;border:1px solid var(--primary);font-size:18px;">' +
+                        '<button onclick="salvarAberturaInline()" style="flex:1;min-width:200px;padding:14px;border-radius:10px;border:none;background:var(--primary);color:#000;cursor:pointer;font-weight:bold;font-size:18px;">💰 Salvar abertura do caixa</button>' +
+                        '</div></div>' +
+                        '<div style="margin-top:10px;">No fim do seu dia, conte o dinheiro da gaveta e toque em "Fechar meu caixa". Depois de fechar, você não vende mais hoje.</div>';
+                }
                 if(area) area.style.display = 'flex';
             }
 
