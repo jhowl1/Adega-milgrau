@@ -3665,6 +3665,9 @@
 
             verificarAberturaCaixa();
 
+            /* Pré-carrega o Meu Caixa em segundo plano para abrir na hora. */
+            setTimeout(() => { if (typeof atualizarRelatorioCaixa === 'function') atualizarRelatorioCaixa(); }, 800);
+
         }
 
         let aberturaVerificadaPara = '';
@@ -6029,47 +6032,52 @@ document.getElementById('troca-forma').value = 'Pix';
 
  
 
+        function renderRelatorioCaixa(d) {
+
+            const r = d.resumo || {};
+
+            document.getElementById('rel-pix').innerText = formatarMoeda(r.pix);
+            document.getElementById('rel-dinheiro').innerText = formatarMoeda(r.dinheiro);
+            document.getElementById('rel-debito').innerText = formatarMoeda(r.debito);
+            document.getElementById('rel-credito').innerText = formatarMoeda(r.credito);
+            document.getElementById('rel-diversos').innerText = formatarMoeda(r.diversos);
+            document.getElementById('rel-total').innerText = formatarMoeda(r.total);
+
+            const t = d.trocas || {};
+
+            document.getElementById('rel-troca-pix').innerText = formatarMoeda(t.pix || 0);
+            document.getElementById('rel-troca-debito').innerText = formatarMoeda(t.debito || 0);
+            document.getElementById('rel-troca-credito').innerText = formatarMoeda(t.credito || 0);
+            document.getElementById('rel-troca-dinheiro').innerText = formatarMoeda(t.dinheiroEntregue || 0);
+            document.getElementById('rel-troca-taxas').innerText = formatarMoeda(t.taxas || 0);
+            document.getElementById('rel-troca-total').innerText = formatarMoeda(t.totalRecebido || 0);
+
+            atualizarTurnoTopo();
+
+            renderStatusCaixa(d.caixa || (d.fechamento || {}).caixa);
+
+        }
+
         async function atualizarRelatorioCaixa() {
 
             if(!usuarioAtual) return;
+
+            /* Mostra na hora o último caixa guardado no aparelho e atualiza
+               em segundo plano; fechar o caixa sempre confere no servidor. */
+            const chaveCache = 'carbura-cache-caixa|' + usuarioAtual.nome + '|' + dataHojeLocalISO();
+
+            try {
+                const bruto = localStorage.getItem(chaveCache);
+                if (bruto) renderRelatorioCaixa(JSON.parse(bruto));
+            } catch(e) {}
 
             try {
 
                 const d = await apiPost({acao:'resumoOperador', operador:usuarioAtual.nome});
 
-                const r = d.resumo || {};
+                try { localStorage.setItem(chaveCache, JSON.stringify(d)); } catch(e) {}
 
-                document.getElementById('rel-pix').innerText = formatarMoeda(r.pix);
-
-                document.getElementById('rel-dinheiro').innerText = formatarMoeda(r.dinheiro);
-
-                document.getElementById('rel-debito').innerText = formatarMoeda(r.debito);
-
-                document.getElementById('rel-credito').innerText = formatarMoeda(r.credito);
-
-                document.getElementById('rel-diversos').innerText = formatarMoeda(r.diversos);
-
-                document.getElementById('rel-total').innerText = formatarMoeda(r.total);
-
- 
-
-                const t = d.trocas || {};
-
-                document.getElementById('rel-troca-pix').innerText = formatarMoeda(t.pix || 0);
-
-                document.getElementById('rel-troca-debito').innerText = formatarMoeda(t.debito || 0);
-
-                document.getElementById('rel-troca-credito').innerText = formatarMoeda(t.credito || 0);
-
-                document.getElementById('rel-troca-dinheiro').innerText = formatarMoeda(t.dinheiroEntregue || 0);
-
-                document.getElementById('rel-troca-taxas').innerText = formatarMoeda(t.taxas || 0);
-
-                document.getElementById('rel-troca-total').innerText = formatarMoeda(t.totalRecebido || 0);
-
-                atualizarTurnoTopo();
-
-                renderStatusCaixa(d.caixa || (d.fechamento || {}).caixa);
+                renderRelatorioCaixa(d);
 
             } catch(err) {
 
