@@ -3799,6 +3799,10 @@
 
             if(idAba === 'produtos') renderizarProdutosAdmin(produtos);
 
+            if(idAba === 'reposicao') { renderizarGridEstoque(); atualizarSelectRepositorio(); }
+
+            if(idAba === 'equipe') renderizarGridEquipe();
+
             if(idAba === 'auditoria') prepararAuditoriaVendas();
 
             if(idAba === 'fechamento') atualizarRelatorioCaixa();
@@ -3928,15 +3932,10 @@
 
         function atualizarInterfaceCompleta() {
 
+            /* Leve na abertura: só o PDV. Estoque, Produtos, Equipe e
+               Reposição renderizam quando a aba é aberta (mudarAba),
+               em vez de montar centenas de cards antes do login. */
             renderizarGridVendas(produtos);
-
-            renderizarGridEstoque();
-
-            renderizarProdutosAdmin(produtos);
-
-            renderizarGridEquipe();
-
-            atualizarSelectRepositorio();
 
             atualizarCarrinho();
 
@@ -5644,9 +5643,14 @@ document.getElementById('troca-forma').value = 'Pix';
 
                 preencherFiltroAuditoriaDashboard();
 
-                carregarAuditoriaDashboard();
+                /* Auditoria do Dashboard só carrega ao tocar em Consultar:
+                   ela relê todas as vendas e pesava a abertura da tela. */
+                const corpoAud = document.getElementById('dashboard-auditoria-lista');
+                if(corpoAud && !corpoAud.dataset.carregado) {
+                    corpoAud.innerHTML = '<p style="color:var(--text-muted);padding:10px 0;">Toque em Consultar para carregar a auditoria de hoje.</p>';
+                }
 
-                carregarFechamentoDashboard();
+                carregarFechamentoDashboard(d.funcionarios);
 
                 renderDuplicadosDashboard();
 
@@ -5660,7 +5664,7 @@ document.getElementById('troca-forma').value = 'Pix';
 
  
 
-        async function carregarFechamentoDashboard() {
+        async function carregarFechamentoDashboard(funcionariosPreCarregados) {
 
             const box = document.getElementById('dashboard-fechamento-lista');
 
@@ -5668,7 +5672,11 @@ document.getElementById('troca-forma').value = 'Pix';
 
             try {
 
-                const d = await apiPost({acao:'fechamento'});
+                /* Reaproveita os funcionários do resumoHoje; só chama o
+                   backend de novo se vier de uma versão antiga sem eles. */
+                const d = Array.isArray(funcionariosPreCarregados)
+                    ? { funcionarios: funcionariosPreCarregados }
+                    : await apiPost({acao:'fechamento'});
 
                 const lista = (d.funcionarios || []).filter(f =>
                     Number(f.totalVendido || 0) !== 0 ||
@@ -5918,6 +5926,8 @@ document.getElementById('troca-forma').value = 'Pix';
  
 
         async function carregarAuditoriaDashboard() {
+            const corpoAudDash = document.getElementById('dashboard-auditoria-lista');
+            if(corpoAudDash) corpoAudDash.dataset.carregado = '1';
 
             if(!ehAdmin()) return;
 
